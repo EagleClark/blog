@@ -545,7 +545,7 @@ bsk session stop <id>           # 完成或失败后都该结束会话，借用�
 
 ## 方法五：ego lite —— 给 Agent 单开一个浏览器
 
-[ego lite](https://github.com/citrolabs/ego-lite)（[官网及文档](https://lite.ego.app/document/)）的思路又不一样：它把自己做成了一个**能日常用的浏览器**，同时给每个 Agent 划出独立的 **Space（工作区）**。你在自己的 Space 里照常浏览，Agent 在它的 Space 里干活，谁也不抢谁的标签页；多个 Agent 也可以各占一个 Space 并行跑。项目以 MIT 协议开源，浏览器本体免费，官方 FAQ 写明完全免费、也不用登录或注册账号。
+[ego lite](https://github.com/citrolabs/ego-lite)（[官网及文档](https://lite.ego.app/document/)）的思路又不一样：它把自己做成了一个**能日常用的浏览器**，同时给每个 Agent 划出独立的 **Space（工作区）**。你在自己的 Space 里照常浏览，Agent 在它的 Space 里干活，谁也不抢谁的标签页；多个 Agent 也可以各占一个 Space 并行跑。项目以 MIT 协议开源，浏览器本体免费、也不用登录或注册账号（官网标着「Always free, no set up」）。
 
 ### 方案本质
 
@@ -675,7 +675,7 @@ await task.finish({ keep: [] });              // 用完结束；默认关掉 Spa
 
 ### CDP 直连：底层协议，日常很少自己写
 
-Chrome DevTools Protocol 是浏览器给自己留的那道后门——前面五条路最后都落到它身上（方法五的 `ego-browser` 也是直接走 CDP），只是 Playwright、agent-browser 这些工具已经把它封好了，**日常基本不用手写**。真用得上的场合：浏览器不是你启动的（Electron、别人开着的 Chrome）、要 Playwright 没暴露的能力（性能剖析、内存快照）、或者环境里不想装那一整套依赖。代价是连接管理、等待时序、失败重试全得自己写，协议和接口一变自己跟。还有个硬限制要知道：Chrome 从 136 起不再允许对默认数据目录开远程调试——必须另给一个 `--user-data-dir`，也就是说**你没法用 CDP 附到自己日常那个浏览器上**（[官方说明](https://developer.chrome.com/blog/remote-debugging-port)）。
+Chrome DevTools Protocol 是浏览器给自己留的那道后门——前面几条路里，方法一（跑 Chromium 时）、二、五最后都落到它身上（方法五的 `ego-browser` 也是直接走 CDP），方法三、四走的则是浏览器扩展的接口；只是 Playwright、agent-browser 这些工具已经把它封好了，**日常基本不用手写**。真用得上的场合：浏览器不是你启动的（Electron、别人开着的 Chrome）、要 Playwright 没暴露的能力（性能剖析、内存快照）、或者环境里不想装那一整套依赖。代价是连接管理、等待时序、失败重试全得自己写，协议和接口一变自己跟。还有个硬限制要知道：Chrome 从 136 起不再允许对默认数据目录开远程调试——必须另给一个 `--user-data-dir`，也就是说**你没法用 CDP 附到自己日常那个浏览器上**（[官方说明](https://developer.chrome.com/blog/remote-debugging-port)）。
 
 ### 视觉方案（Computer Use）：看截图、点坐标
 
