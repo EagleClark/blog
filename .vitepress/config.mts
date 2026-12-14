@@ -204,6 +204,7 @@ export default defineConfig({
             { text: 'LLM 命名与周边知识', link: '/article/ai/LLM命名与周边知识', },
             { text: 'AI操控浏览器的若干方法', link: '/article/ai/AI操控浏览器的若干方法/', },
             { text: 'Multica 入门教程', link: '/article/ai/Multica入门教程/', },
+            { text: 'SAG2 入门：不靠 Embedding 的多跳检索', link: '/article/ai/SAG2/', },
           ]
         }
       ],
