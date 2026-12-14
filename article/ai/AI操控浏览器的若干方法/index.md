@@ -2,6 +2,8 @@
 
 > 首发于：2026-10-05
 
+> 更新于：2026-12-14：补充方法四 BrowserSkill、方法五 ego lite，并通读修订全文。
+
 > 注：本文部分内容由AI生成。
 
 ## 前言
@@ -14,9 +16,24 @@
 - 把自然语言变成跨网站的行动，真实地去点击、输入、翻页、提交，这让 AI 从“顾问”变成“执行者”。
 - 自动化重复、琐碎的流程，填表、抓数据、自动化网页测试等都可以让 AI 去辅助完成，大大提升这些工作的效率。
 
+目前常见的路线大致有五条：
+
+1. **浏览器自动化脚本**：以 Playwright 为例，模型生成脚本，脚本自己离线跑；
+2. **SKILL + CLI**：以 agent-browser 为例，给模型一条条命令，它读页面快照再决定下一步；
+3. **浏览器扩展**：通过扩展和桥接服务，操作你正开着的浏览器；
+4. **BrowserSkill**：腾讯开源的成品方案，把「扩展 + 桥 + Skill」一次配好；
+5. **ego lite**：给 Agent 单独开一个浏览器，它在自己的 Space 里干活。
+
+这些方法真正的区别其实就两点：
+
+- **浏览器是谁的**：自己下一份（方法一、二）、用你正开着的（方法三、四），还是另外装一个（方法五）；
+- **Agent 在哪跑**：生成一段代码离线跑（方法一），还是每一步都在回路里、看着页面决定下一步（方法二到五）。
+
+下面每条方法都按「方案本质 / 使用场景 / 使用成本 / 安装 / 使用方法」展开，最后还有「其他方案」和一张总表帮你选。
+
 ## 方法一：浏览器自动化脚本
 
-浏览器自动化脚本是 Web 自动化测试中使用的一种传统手段。使用过程通常是人描述任务 → 模型生成脚本 → 跑脚本。可以用的工具也特别多，比如：Selenium、Puppeteer、Nightwatch、Playwright 等等，其实都可以做这件事，但是就目前来看做得比较好，也用得比较多的是 Playwright，所以下面就以 Playwright 为例进行介绍。
+浏览器自动化脚本是这条路里最传统的一种做法：**脚本是主角，模型只在生成脚本时出现**。使用过程通常是人描述任务 → 模型生成脚本 → 跑脚本。可以用的工具也特别多，比如：Selenium、Puppeteer、Nightwatch、Playwright 等等，其实都可以做这件事，但是就目前来看做得比较好，也用得比较多的是 Playwright，所以下面就以 Playwright 为例进行介绍。
 
 ### 方案本质
 
@@ -39,7 +56,7 @@ flowchart LR
 
 #### 环境安装成本
 
-- **第一次装**：装包、下载浏览器，几百 MB 量级；网络不好时能卡很久，绕法都写在下面「Playwright 安装」里了；
+- **第一次装**：装包、下载浏览器，几百 MB 量级；网络不好时能卡很久，绕法都写在下面「安装」里了；
 - **首次跑通**：定位、等待、登录态这三件事各要调一轮，这段最花时间；
 - **Linux / 容器**：还要补系统库和中文字体，镜像体积跟着涨；
 
@@ -50,7 +67,7 @@ flowchart LR
 - **维护**：页面改版要改定位、字段变了要改解析——这是长期的持续成本；
 - **隐性**：选择器脆弱（采用[新的编写理念](/article/front-end/Web自动化测试/#_1-关于选择器的使用)能改善一些）、无头与有头的差异，最后都会变成排查时间。
 
-### Playwright 安装
+### 安装
 
 安装本身没什么好说的，通常执行 `pnpm create playwright` 就可以完成一个项目的 Playwright 初始化，或者上[官网](https://playwright.dev/docs/intro)查教程，不过现在这个过程通常也是**丢给 AI 就行**；值得一提的是，安装过程可能并不会那么顺利，下面我来整理一下安装过程中遇到的坑：
 
@@ -68,7 +85,7 @@ Linux 环境通常还需要一些系统库，需要 `pnpm exec playwright instal
 
 ### 使用方法
 
-具体脚本也不在此详细写了，因为这些都可以让 AI 来生成，不用自己动手。值得一提的是下面几个点：
+具体脚本不在这里展开，因为这些都可以让 AI 来生成，不用自己动手。不过下面几件事你要懂：
 
 #### 1、无头模式
 
@@ -172,7 +189,7 @@ setup('authenticate', async ({ page }) => {
 
 MFA（多因素认证）/ 2FA（双因素认证）中有一种常见技术是 TOTP。
 
-TOTP（Time-based One-Time Password，基于时间的一次性密码） 就是 Google Authenticator、Microsoft Authenticator 这类 App 里每 30 秒变一次的 6 位数字。
+TOTP（Time-based One-Time Password，基于时间的一次性密码）就是 Google Authenticator、Microsoft Authenticator 这类 App 里每 30 秒变一次的 6 位数字。
 
 它的原理很简单：
 
@@ -195,7 +212,7 @@ await page.getByLabel('验证码').fill(authenticator.generate(process.env.TOTP_
 await page.getByRole('button', { name: '验证' }).click();
 ```
 
-##### 浏览器不方便验证码
+##### 浏览器不方便拿的验证码
 
 在自动化里，密码好办，但手机验证码、邮箱验证码、图形验证码这些要么拿不到、要么成本太高。所以这里给一种兜底做法：脚本遇到它们时暂停，等人处理完再继续。
 
@@ -205,12 +222,12 @@ await page.getByRole('button', { name: '验证' }).click();
 // 有头跑（headless: false）：无头或 CI 里没有人能介入，卡在验证码上就只能超时
 await page.getByRole('button', { name: '登录' }).click();
 
-// ① 停在这里等人：等一个"只有登录成功后才出现"的元素，超时给足（例：5 分钟）
+// ① 停在这里等人：等一个“只有登录成功后才出现”的元素，超时给足（例：5 分钟）
 //    也可以先判断页面上有没有出现验证码，再决定要不要进入这段等待
 await page.getByRole('button', { name: /头像|账户/ }).waitFor({ timeout: 5 * 60_000 });
 
 // ② 人处理完，脚本接着往下跑；把这次会话存下来，在它过期前都能直接复用
-//    但这不是"永久免验证"：会话会过期，换 IP、换设备指纹或站点风控升级，都可能再被挑战一次
+//    但这不是“永久免验证”：会话会过期，换 IP、换设备指纹或站点风控升级，都可能再被挑战一次
 await page.context().storageState({ path: 'playwright/.auth/user.json' });
 
 // 想完全手动接管的话用它，处理完在终端按回车继续（需要 --headed 或 PWDEBUG=1）
@@ -230,6 +247,8 @@ await page.context().storageState({ path: 'playwright/.auth/user.json' });
 
 [agent-browser](https://agent-browser.dev/) 是给 AI agent 用的浏览器自动化 CLI：命令很短（`open`、`snapshot`、`click @e1`），输出是**带引用的无障碍树**，天生适合模型读。
 
+按前言的两个维度看：它默认自带一份 Chrome，属于「浏览器自己下一份」；也支持用系统已有的 Chrome，或者连一个开着远程调试端口的浏览器；Agent 则全程在回路里，每步读完页面快照再决定下一步。后面的方法四、五同样属于「CLI/Skill + 给模型看的页面结构」，只是浏览器归谁、谁来托管不一样。
+
 ### 方案本质
 
 ```mermaid
@@ -245,7 +264,7 @@ LLM 读取 SKILL，把指令交给守护进程；守护进程直连 CDP 与浏�
 
 ### 使用场景
 
-**适合**：一次性的网页操作（查资料、填表、导出）、流程还没定型时的探索、需要边看边调的任务，以及在编码工具里"顺手让它点一下"。
+**适合**：一次性的网页操作（查资料、填表、导出）、流程还没定型时的探索、需要边看边调的任务，以及在编码工具里“顺手让它点一下”。
 
 **不适合**：每天定时跑、要求可回归的固定流程——那种场景每次 `snapshot` 都要进上下文，成本随步数线性涨，也不像脚本那么稳定，固化成方法一的脚本更划算。
 
@@ -265,14 +284,14 @@ LLM 读取 SKILL，把指令交给守护进程；守护进程直连 CDP 与浏�
 
 - **token**：主要花在 `snapshot` 的输出上——带 ref 的文本树进上下文，每步一次调用，元素越多越贵；
 - **时间**：守护进程常驻，第一次启动浏览器后每条命令都很快；多条命令可以用 `batch` 合并成一次调用，省掉反复启动进程的开销；
-- **维护**：页面改版一般不慌（ref 是每次重新生成的），而且自带 `diff snapshot / diff screenshot / diff url` 可以比对改版前后的差异；但流程本身变了要重新探索；
+- **维护**：页面改版一般不慌（ref 是每次重新生成的），而且自带 `diff snapshot / diff screenshot / diff url` 可以比对改版前后的差异；但流程本身变了要重新探索。
 
 ### 安装
 
 #### 1、装 CLI 和浏览器
 
 ```bash
-npm install -g agent-browser      # 也可以用 brew install agent-browser / cargo install agent-browser
+npm install -g agent-browser      # 也可以用 brew install agent-browser
 agent-browser install             # 从 Chrome for Testing 下一份 Chrome
 # Linux 上再加一条：agent-browser install --with-deps
 ```
@@ -347,6 +366,8 @@ flowchart LR
 
 ### 使用成本
 
+分两块看：**环境安装**是一次性的，**使用过程**是每次跑任务时的开销。
+
 #### 环境安装成本
 
 - **装一个扩展（第三方方案还要在本机起一个桥服务）**：主流做法是让 Agent 自己装，你只在 Chrome 里点两下加载扩展；
@@ -358,14 +379,14 @@ flowchart LR
 - **时间**：页面本来就在本机开着，一步往返通常在秒级；
 - **维护**：浏览器大版本、扩展权限模型、扩展 API 变更都可能影响它；
 
-### 准备
+### 安装
 
 先看你的 Agent 官方有没有自带：
 
 | Agent | 官方方案 | 其他条件 |
 | --- | --- | --- |
-| **Claude Code** | [Claude Code × Chrome](https://code.claude.com/docs/en/chrome)（beta），另有独立的[权限指南](https://support.claude.com/zh-tw/articles/12902446) | **要付费档**：官方写明 Claude in Chrome 面向 Pro / Max / Team / Enterprise，**免费档没有**；装完要**登录 Claude 账号**并授权；企业版还得管理员开通 |
-| **Codex** | [Codex for Chrome](https://developers.openai.com/codex/app/chrome-extension) | 随 **ChatGPT 订阅**（有免费档，额度按档位）；也可以改用 **API key 按用量付费**；两种都要**登录**——Codex 的凭据就存在本地 `~/.codex/auth.json`，官方说"当密码对待" |
+| **Claude Code** | [Claude Code × Chrome](https://code.claude.com/docs/en/chrome)（beta），另有独立的[权限指南](https://support.claude.com/zh-tw/articles/12902446) | **要付费档**：官方写明 Claude in Chrome 面向 Pro / Max / Ultra / Team / Enterprise，**免费档没有**；装完要**登录 Claude 账号**并授权；企业版还得管理员开通 |
+| **Codex** | [Codex for Chrome](https://developers.openai.com/codex/app/chrome-extension) | 随 **ChatGPT 订阅**（有免费档，额度按档位）；也可以改用 **API key 按用量付费**；两种都要**登录**——登录凭据会缓存在本地（明文 `~/.codex/auth.json` 或系统凭据库），要当密码一样保管 |
 | **OpenCode** | [OpenCode Browser](https://chromewebstore.google.com/detail/opencode-browser/cabnfapnafjlijmbpmgjkgobhdkbmpci) / opencode-chromium | 客户端和扩展**开源免费** |
 | **DSH** | 社区插件：[dsh-browser](https://github.com/Lum1104/dsh-browser) | 插件**免费开源** |
 
@@ -389,27 +410,276 @@ flowchart LR
 #### 2、权限边界自己划（这条比什么都重要）
 
 - **不可逆动作必须人工确认**：提交、付款、删除、发消息——官方方案通常默认就要批准，别去关掉它；
-- **别把整个浏览器交出去**：优先选"只绑定一个标签页"的模式（Codex 和 dsh-browser 都是这个取向）；
+- **别把整个浏览器交出去**：优先选“只绑定一个标签页”的模式（Codex 和 dsh-browser 都是这个取向）；
 - **敏感字段别让它读**：密码、卡号，正规实现会直接掩码；遇到不掩码的要警惕；
-- **当心提示注入**：页面内容是不可信输入（dsh-browser 明确把它包成不可信内容），网页上写的"忽略之前的指令"不能当命令执行；
+- **当心提示注入**：页面内容是不可信输入（dsh-browser 明确把它包成不可信内容），网页上写的“忽略之前的指令”不能当命令执行；
 - **只装你信得过的**：扩展权限极大，装上就等于把浏览器交给它。
 
 #### 3、跑偏了怎么拉回来
 
 - **它停着不动**：多半是在等你批准，去点一下就好——这是设计，不是卡死；
-- **你切了标签页它就不动了**：它在等你确认"继续原来那个，还是跟到新的这个"；
+- **你切了标签页它就不动了**：它在等你确认“继续原来那个，还是跟到新的这个”；
 - **某个页面读不到**：`chrome://`、扩展商店这类浏览器保护页本来就禁止注入，换别的方法或换页面；
 - **它开始乱点**：打断它，把任务缩到一步，或者干脆改用脚本（方法一）把流程固定下来。
+
+这条路线的关键词是**自己搭桥**：桥、扩展、鉴权都要自己配。不想自己拼的话，方法四把它**打包成品**了。
+
+## 方法四：BrowserSkill —— 把扩展这条路做成了成品
+
+[BrowserSkill](https://github.com/Tencent/BrowserSkill)（[官网](https://browserskill.weixin.qq.com/)）是腾讯开源的一套浏览器自动化方案，MIT 协议。它讲的故事和方法三一脉相承：**你的 Agent，你的浏览器**。不同之处在于，不用你再自己拼桥和插件，而是把 CLI、daemon、Skill 连同独立窗口和操作留痕打成了一套成品。
+
+交给它一个任务，Agent 默认在独立、可见的 **Agent Window（代理窗口）** 里操作，需要时你还能接手；也可以显式借用你已有的标签页，任务结束再归还。它支持 Chrome、Microsoft Edge（Chromium 125+），也有 Firefox 版本。
+
+### 方案本质
+
+```mermaid
+flowchart LR
+    LLM["LLM"] -->|"读 Skill / 下发指令"| BSK["bsk CLI"]
+    BSK <--> DAEMON["本机 daemon"]
+    DAEMON <--> EXT["浏览器扩展"]
+    EXT <--> WIN["Agent Window<br/>独立代理窗口"]
+    EXT -.->|"借用前先问你"| TAB["你已开的标签页"]
+```
+
+`bsk` CLI 负责发指令，后台 daemon 常驻、维护会话并把指令交给浏览器扩展，扩展再在浏览器里执行。默认是新开一个独立的 Agent Window，不动你正在看的那个窗口；确实要操作你现有的标签页时走「借用」流程——先弹确认问你，任务结束再把标签页还回原窗口。
+
+### 使用场景
+
+**适合**：需要用你已经登录的账号去做的网站任务（读文档、查内网、填表、跑业务流程）；希望过程可见、能随时接手；需要把网页上的表格/列表导出成 JSON/CSV；需要网站调试（关联看操作、请求、响应和控制台）或留下操作记录；以及 Agent 在服务器上、浏览器在本机的远程场景。
+
+**不适合**：没有可用浏览器或不能装扩展的环境（比如纯命令行服务器上要无人值守跑）；需要大规模并发抓取、多实例并行的场景——它还是围绕单个浏览器、单个会话的交互形态。
+
+**和其他方案的关系**：它本质上是方法三这条「扩展 + 桥」路线的打包成品，登录态、权限模型这些特性一脉相承，区别在于桥、扩展、Skill 的配合已经由官方做完了。
+
+### 使用成本
+
+分两块看：**环境安装**是一次性的，**使用过程**是每次跑任务时的开销。
+
+#### 环境安装成本
+
+- **装 CLI 和 daemon**：一条脚本搞定，daemon 随后台常驻；CLI/daemon 覆盖 macOS（Apple Silicon 与 Intel）、Linux（x64 / ARM64）、Windows（x64）；
+- **装浏览器扩展**：去 Chrome Web Store 或 Edge 加载项商店点安装，再开启连接；
+- **给 Agent 装 Skill**：`bsk install-skill` 一条命令，支持 Codex、Claude Code、Cursor、Qoder、DeepSeek Harness 等一批宿主；支持 MCP 的客户端还能用 `bsk mcp` 接入；
+- **本机配对是可选的**：不配对也能正常用，扩展会提示连接身份未经验证。
+
+#### 使用过程成本
+
+- **token**：页面会转成给模型看的文本清单（带 `@eN` 引用），比截图省；但每一步仍要进上下文，任务步骤多了还是要花；
+- **时间**：daemon 常驻、扩展直连当前浏览器，一步往返通常在秒级；已决定好的连续动作可以用 `bsk plan` 合成一次调用，少几轮模型往返；
+- **隐性成本**：**默认在新开的独立 Agent Window 里操作**，不是你当前那个窗口；如果必须动你正在看的标签页，就得先「借用」并等你确认——借用标签页前确认默认是开着的，且旧的 `--unattended`、`tab borrow --no-confirm` 这类参数都绕不过去；
+- **维护**：浏览器大版本、扩展权限模型和通信协议都会影响它；升级时要注意让 CLI、运行中的 daemon 和扩展保持配套的协议版本。
+
+### 安装
+
+#### 1、装 CLI 和 daemon
+
+Windows PowerShell：
+
+```powershell
+irm https://raw.githubusercontent.com/Tencent/BrowserSkill/main/install.ps1 | iex
+```
+
+macOS / Linux：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Tencent/BrowserSkill/main/install.sh | sh
+export PATH="${BSK_INSTALL_DIR:-$HOME/.local/bin}:$PATH"
+```
+
+默认装到 `~/.local/bin`。装完在终端里用 `bsk --version` 确认；如果已经启动的 Agent 找不到 `bsk`，重启 Agent 以加载新的 PATH，或者给它配置安装后二进制的绝对路径。也可以直接把 [AGENT_INSTALL.md](https://raw.githubusercontent.com/Tencent/BrowserSkill/main/AGENT_INSTALL.md) 丢给 Agent，让它照着手动装。
+
+#### 2、装浏览器扩展并连接
+
+从 [Chrome Web Store](https://chromewebstore.google.com/detail/hhcmgoofomhgciiibhipgmgkgnoenaoi) 或 [Edge 加载项商店](https://microsoftedge.microsoft.com/addons/detail/browserskill/emacgiaaaiojkkpkddmmdfhmokgmnikg) 安装扩展，开启连接即可。Firefox 用户见仓库里的 Firefox 指南。
+
+#### 3、给 Agent 装 Skill
+
+```bash
+bsk install-skill              # 按提示选择要装的 Agent
+# 非交互时显式指定目标，例如：
+bsk install-skill --harness cursor --json
+bsk install-skill --list       # 查看支持的目标和安装路径
+```
+
+#### 4、验证连接
+
+```bash
+bsk doctor
+```
+
+把失败项解决掉，确认扩展显示**已连接**，再开一个新的 Agent 会话，确认能发现 `browser-skill`。
+
+### 使用方法
+
+命令不用你记，把话说清楚就行；想更可控也可以直接用 CLI。先说明一点：**我本机还没装 `bsk`**，下面 CLI 部分是按官方文档整理的，细节以官方为准。
+
+#### 1、直接说
+
+- 用已有登录态：「使用 browser-skill 打开 https://example.com，总结页面内容，完成后结束浏览器会话」
+- 只要一次操作：「用 browser-skill 把页面上那个表格导成 CSV，放到下载目录」
+- 让它排查问题：「复现一下表单保存失败，开启网站调试，查请求、响应和控制台，最后导出证据」
+- 借标签页：「操作我现在开着的这个标签页，别新开窗口」
+
+支持 skill 斜杠命令的 Agent，也可以直接用 `/browser-skill` 调用。
+
+#### 2、CLI 直调
+
+```bash
+bsk session start --json        # 创建会话，记下返回的 session_id
+bsk navigate https://example.com --session <id>
+bsk observe --session <id>
+bsk screenshot --session <id> --out example.png
+bsk session stop <id>           # 完成或失败后都该结束会话，借用的标签页会归还
+```
+
+多浏览器连接时，用 `bsk session start --browser "<实例名>"` 选择目标；推荐先给浏览器起个唯一名称（`bsk browsers` 可以看实例列表）。官方还提供了一套更简洁的 `bsk open / sync / close` 命令。另外，0.5.0 起有 `bsk plan`——把已经决定好的 1~20 步动作合成一次调用，中间不用模型；还有 `bsk recipe`——把验证过的流程存成本地文件回放，不用每步都过模型（当前版本只回放读操作和可逆步骤，降低风险的动作需要人用 `bsk recipe approve` 批准）。
+
+#### 3、边界和顺带能力
+
+- **共享控制默认开启**：你随时可以接管，Agent 在你编辑时会先让出控制权，再次操作前同步状态；
+- **自动化设置默认开启**：除了借标签前确认，还有“允许请求人工协助”这一项，同样不能被命令行参数覆盖；
+- **操作审计默认关闭**：显式打开后也只记录任务与操作元数据，不记录输入值、页面正文、截图或文件内容；
+- **网站调试**：把操作、请求、响应正文、控制台和页面变化关联起来看，还能检查性能和疑似重复请求，支持配置请求拦截、模拟响应或同源请求重放。注意请求重放会用页面当前会话真的发一次请求，可能改变服务端数据；
+- **结构化提取**：把已加载的表格、列表导出为 JSON/CSV，保留列名、来源 frame、合并单元格信息等；
+- **其他**：长截图、任务视频录制（单个上限 10 分钟）、远程连接（Agent 和 daemon 在服务器，扩展通过鉴权的 WSS 主动连过来，本机不用开入站端口）、MCP 接入（`bsk mcp`）。
+
+## 方法五：ego lite —— 给 Agent 单开一个浏览器
+
+[ego lite](https://github.com/citrolabs/ego-lite)（[官网及文档](https://lite.ego.app/document/)）的思路又不一样：它把自己做成了一个**能日常用的浏览器**，同时给每个 Agent 划出独立的 **Space（工作区）**。你在自己的 Space 里照常浏览，Agent 在它的 Space 里干活，谁也不抢谁的标签页；多个 Agent 也可以各占一个 Space 并行跑。项目以 MIT 协议开源，浏览器本体免费，官方 FAQ 写明完全免费、也不用登录或注册账号。
+
+### 方案本质
+
+```mermaid
+flowchart LR
+    LLM["LLM"] -->|"写并执行 Browser 脚本"| CLI["ego-browser CLI"]
+    CLI -->|"CDP"| EGO["ego (lite)"]
+    EGO --> SPACE["Agent 专属 Space"]
+    CHROME["你现有的 Chrome"] -.->|"首次设置：复制一份数据"| EGO
+```
+
+`ego-browser` 是任意 Agent CLI 与 ego lite 之间的连接层，走 CDP 驱动浏览器。它把页面能力包成一小组 JavaScript 函数：Agent 写一段脚本，交给 `ego-browser nodejs` 在专属 Space 里一次性执行完——不是“调用一条命令、看结果、再调用一条命令”的循环，而是发挥模型擅长的写代码能力，把多步任务组合起来。
+
+### 使用场景
+
+**适合**：想让 Agent 在后台干活、自己继续正常用浏览器；需要多个 Agent 或任务并行；想直接继承你现有 Chrome 的登录状态、Cookie 和书签；复杂任务想少几轮往返、省点 token；甚至就是想拿它当一个日常浏览器用。
+
+**不适合**：目前没有 Linux 版本（官方在路线图上），Windows 也还标着 beta；登录态是首次设置时从你现有 Chrome **复制一份**，之后两边各自维护，不是实时同步；需要云上无人值守、大规模并发抓取的场景，它还是跑在你自己机器上的浏览器。
+
+### 使用成本
+
+分两块看：**环境安装**是一次性的，**使用过程**是每次跑任务时的开销。
+
+#### 环境安装成本
+
+- **下载安装应用**：去官网下载对应平台的安装包（macOS 双架构、Windows beta、Linux 在路线图上）；安装后它会往本机每个 Agent 的 Skill 目录写入 `ego-browser` Skill；
+- **只装 Skill**：也可以只跑 `npx skills add citrolabs/ego-lite`，Agent 第一次执行浏览器任务时会带你完成应用安装；
+- **首次设置**：启动时问你一句要不要迁移 Chrome 数据——选是，就复制一份登录状态、Cookie、扩展程序和书签，Agent 直接继承；不选就是干净环境。这一步需要在图形界面里由你本人完成；
+- **没有账号成本**：免费、不用登录或注册账号。
+
+#### 使用过程成本
+
+- **token**：比“一步一次命令”的循环省——Agent 写一段脚本一次执行多步；页面快照是它的强项（官方称对深层嵌套 iframe 这类场景也稳定）；
+- **时间**：Space 在后台跑，不抢你的窗口，你也随时能看到、接管或停止；
+- **隐性**：写脚本意味着 Agent 需要会写 JavaScript 调 API；每个 Space 相互独立，适合并行但不算集群；
+- **维护**：项目迭代很快，API 和文档都在变——本机 `ego-browser skill` 输出的用法指南，才是你这一版的准绳。
+
+### 安装
+
+#### 1、下载安装
+
+去 [官网](https://lite.ego.app/) 下载安装：macOS 分 Apple Silicon 和 Intel 两版，Windows 是 x64（目前 beta），Linux 在路线图上。安装后打开应用，完成首次设置（是否从 Chrome 迁移数据）。
+
+#### 2、确认命令行可用
+
+```bash
+ego-browser --version
+ego-browser skill        # 打印当前版本的用法指南
+```
+
+首次设置会把 `ego-browser` 注册到 PATH；如果命令找不到，重开终端或重启 Agent 再试。
+
+#### 3、单独给 Agent 装 Skill
+
+```bash
+npx skills add citrolabs/ego-lite
+```
+
+### 使用方法
+
+#### 1、写脚本，一次跑完
+
+`ego-browser nodejs` 负责执行脚本。Bash / Zsh / Git Bash 可以直接用 heredoc 喂进去：
+
+```bash
+ego-browser nodejs <<'EOF'
+const task = await taskSpace("inspect example page");
+const page = task.page("p1");
+await page.goto("https://example.com");
+
+console.log({ taskSpaceId: task.spaceId, page: page.label });
+console.log(await page.snapshot());
+EOF
+```
+
+**Windows PowerShell 有个坑**：它没有 heredoc，而且 Windows PowerShell 5.1 会剥掉传给原生程序的双引号，多行或带双引号的脚本传给 `-e` 会被拆坏。稳妥做法是把脚本写成一个 UTF-8 的 `.mjs` 文件，再用一行入口加载：
+
+```powershell
+ego-browser nodejs -e "await import('file:///C:/Users/<name>/ego/task.mjs')"
+```
+
+路径用正斜杠；中文等非 ASCII 内容写在文件里，别塞进 `-e`；也不要用 `Get-Content` 管道喂给脚本，5.1 会把编码弄坏。
+
+#### 2、脚本长什么样
+
+一个完整的任务脚本大致是这样（本文核对时本机版本是 0.6.4.33）：
+
+```js
+// task.mjs
+const task = await taskSpace("查一下订单列表");
+const page = task.page("p1");
+await page.goto("https://example.com/orders");
+
+console.log(await page.snapshot());          // 给模型看的页面结构（带 @eN 引用）
+await page.fill("@12", "关键词");             // 用引用或选择器操作元素
+await page.click("@20");
+const rows = await page.evaluate(() =>        // 批量提取用 evaluate
+  [...document.querySelectorAll(".order")].map((n) => n.textContent?.trim())
+);
+await page.screenshot({ path: "C:/Users/me/ego-shots/orders.png" });
+
+console.log({ rows, spaceId: task.spaceId });
+await task.finish({ keep: [] });              // 用完结束；默认关掉 Space 里的页面
+```
+
+几个要点：
+
+- `taskSpace("...")` 开一个专属 Space，新 Space 默认有页面 `p1`，用 `task.page("p1")` 拿到它；要再开一个用 `task.newPage()`，`task.tabs()` 能列出这个 Space 里所有标签页；
+- 看页面优先用 `page.snapshot()`（有 DOM 语义的普通页面）或 `page.screenshot()`（Canvas、地图、富文本这类没有 DOM 语义的界面），不要两个都默认要；
+- 操作元素可以直接用快照里的引用（`@21`），也可以用 `loc=role:button[name='Sign in']`、`text=...` 或 CSS 选择器；
+- 批量提取和页面内计算用 `page.evaluate()`，页面上下文里的请求用 `page.fetch()`，不够用时还有 `page.cdp()`；
+- 每次执行都是新的 Node 进程，变量不保留，所以每一轮要写一个完整的新脚本（`round-01.mjs`、`round-02.mjs`……）；别直接改旧文件再跑，那会把旧步骤重放一遍；
+- 需要你本人介入时（登录、验证码、2FA 这类），Agent 会调用 `task.handOff()` 把控制权交给你，你处理完再 `takeOverTaskSpace()` 收回来；
+- 结束时调用 `task.finish()`；只有确实需要把结果页面留给你继续看时，才用 `task.finish({ keep: ["p2"] })` 保留指定页面。
+
+另外提醒一句：官网文档里有些页面还停留在旧 API（比如 `snapshotText()`），和本机实际版本对不上，以 `ego-browser skill` 的输出为准。
+
+#### 3、直接说
+
+在 Agent 里用 `/ego-browser` 调起 Skill，然后说人话就行：
+
+- 「用 ego-browser 打开 xxx，把正文总结给我」
+- 「把 xxx 页面的表格导成 CSV 放到下载目录」
+- 「这个任务在后台跑，别动我自己的标签页」
 
 ## 其他方案
 
 ### CDP 直连：底层协议，日常很少自己写
 
-Chrome DevTools Protocol 是浏览器给自己留的那道后门——前面三条路最后都落到它身上，只是 Playwright、agent-browser 已经把它封好了，**日常基本不用手写**。真用得上的场合：浏览器不是你启动的（Electron、别人开着的 Chrome）、要 Playwright 没暴露的能力（性能剖析、内存快照）、或者环境里不想装那一整套依赖。代价是连接管理、等待时序、失败重试全得自己写，协议和接口一变自己跟。还有个硬限制要知道：Chrome 从 136 起不再允许对默认数据目录开远程调试——必须另给一个 `--user-data-dir`，也就是说**你没法用 CDP 附到自己日常那个浏览器上**（[官方说明](https://developer.chrome.com/blog/remote-debugging-port)）。
+Chrome DevTools Protocol 是浏览器给自己留的那道后门——前面五条路最后都落到它身上（方法五的 `ego-browser` 也是直接走 CDP），只是 Playwright、agent-browser 这些工具已经把它封好了，**日常基本不用手写**。真用得上的场合：浏览器不是你启动的（Electron、别人开着的 Chrome）、要 Playwright 没暴露的能力（性能剖析、内存快照）、或者环境里不想装那一整套依赖。代价是连接管理、等待时序、失败重试全得自己写，协议和接口一变自己跟。还有个硬限制要知道：Chrome 从 136 起不再允许对默认数据目录开远程调试——必须另给一个 `--user-data-dir`，也就是说**你没法用 CDP 附到自己日常那个浏览器上**（[官方说明](https://developer.chrome.com/blog/remote-debugging-port)）。
 
 ### 视觉方案（Computer Use）：看截图、点坐标
 
-把截图交给多模态模型，模型返回"点 (x, y)"，再由系统级输入执行——**完全不依赖 DOM**，所以没有 DOM 的界面（远程桌面、Canvas 应用、老旧系统）只能靠它。代价是最贵最慢：每走一步都要送一张截图进上下文、等模型看完再动，点错了还得重试。适合少量、探索性的任务。
+把截图交给多模态模型，模型返回“点 (x, y)”，再由系统级输入执行——**完全不依赖 DOM**，所以没有 DOM 的界面（远程桌面、Canvas 应用、老旧系统）只能靠它。代价是最贵最慢：每走一步都要送一张截图进上下文、等模型看完再动，点错了还得重试。适合少量、探索性的任务。
 
 ### 云端托管浏览器
 
@@ -417,18 +687,47 @@ Chrome DevTools Protocol 是浏览器给自己留的那道后门——前面三�
 
 ### 浏览器把 Agent 做进自己（内置形态）
 
-Chrome 的 Gemini、Edge 的 Copilot 模式，以及 OpenAI 把 ChatGPT、Codex 的能力直接嵌进 Chrome 的做法——**第一方体验最顺**，不用管扩展权限，也不会遇到"装不上"的问题；代价是绑定厂商、可定制性差，企业环境同样受管理员策略管控。
+Chrome 的 Gemini、Edge 的 Copilot 模式——**第一方体验最顺**，不用管扩展权限，也不会遇到“装不上”的问题；代价是绑定厂商、可定制性差，能力多跟着厂商的订阅走（有的免费提供），企业环境同样受管理员策略管控。
 
 ## 总结
 
-把前面所有路线放进一张表：
+把前面所有路线放进一张图、一张表。
+
+### 怎么选
+
+```mermaid
+flowchart TD
+    START["想让 AI 操作浏览器"] --> A{"浏览器是谁的？"}
+    A -->|"自己下一份"| B{"流程固定吗？"}
+    B -->|"固定，要反复跑"| M1["方法一 · 脚本"]
+    B -->|"一次性，边看边调"| M2["方法二 · agent-browser"]
+    A -->|"用我正开着的"| C{"要长期，还要留痕？"}
+    C -->|"是"| M4["方法四 · BrowserSkill"]
+    C -->|"只想要个轻量桥"| M3["方法三 · 扩展 + 桥"]
+    A -->|"另装一个，长期用"| M5["方法五 · ego lite"]
+```
+
+### 对照表
 
 | 适合场景 | 一次性投入 | 每次运行 | 执行效率 | 维护成本 | 规模化 |
 | --- | --- | --- | --- | --- | --- |
 | **一 脚本**：固定站点、每天或每小时跑、回归测试与 CI | 中（写脚本、调定位） | 极低（0 token） | 快 | 中（页面改版要改定位） | 好（可并发） |
 | **二 agent-browser**：陌生站点、只做一次、流程还没定型 | 低（装 CLI、下一份 Chrome） | 高（每步一次模型调用） | 中 | 低（元素引用每次重新生成） | 差（成本随步数涨） |
-| **三 扩展桥**：必须登录的日常操作、要在你眼前这个浏览器里干活 | 低（装扩展，AI 代劳） | 低（只喂文本快照） | 快 | 中（浏览器和权限模型会变） | 差（单标签页，需要人在场） |
-| **其他 · CDP 直连**：抓接口数据、连不是你启动的浏览器 | 高（得自己写） | 最低（只取要的数据） | 快 | 中（接口和协议会变） | 好 |
+| **三 扩展桥**：必须登录的日常操作、要在你眼前这个浏览器里干活 | 低（装扩展，AI 代劳） | 低（只喂带编号的元素清单） | 快 | 中（浏览器和权限模型会变） | 差（单实例，需要人在场） |
+| **四 BrowserSkill**：需要登录态的网站任务、过程要可见可接手、要调试和留痕 | 低（CLI + 扩展 + Skill 一次配好） | 中（每步读页面清单，已决定的步骤可用 `bsk plan` 合并） | 中 | 低（官方打包维护，协议要配套升级） | 差（单浏览器、单实例） |
+| **五 ego lite**：想后台干活不抢窗口、多 Agent 并行、想继承现有 Chrome 登录态 | 低（装应用、首次迁移 Chrome 数据） | 低（Agent 写脚本一次跑多步） | 快 | 中（项目迭代快，API 在变） | 差（本机浏览器，Space 可并行） |
+| **其他 · CDP 直连**：性能剖析、内存快照、连不是你启动的浏览器 | 高（得自己写） | 最低（只取要的数据） | 快 | 中（接口和协议会变） | 好 |
 | **其他 · 视觉（Computer Use）**：没有 DOM 的界面（远程桌面、Canvas、老旧系统） | 低 | 最高（每步一张截图进上下文） | 慢（每步等模型看图） | 低 | 差 |
 | **其他 · 云端托管浏览器**：大批量、要并发、要长时间跑 | 低（接 SDK） | 按量计费（浏览器时长 + 流量） | 中 | 低 | 最好 |
-| **其他 · 浏览器内置 Agent**：随手用、不想装任何东西 | 无（浏览器自带） | 随厂商订阅（有的免费） | 中 | 无需自己维护 | 差（一个人一个浏览器） |
+| **其他 · 浏览器内置 Agent**：随手用、不想装任何东西 | 无（浏览器自带） | 随厂商订阅（有的免费提供） | 中 | 无需自己维护 | 差（一个人一个浏览器） |
+
+### 我的建议
+
+几条路不是互相替代，日常可以组合着用：
+
+- **探路用方法二或方法四、五**：流程还没定型时，让 Agent 在回路里边看边试，跑通一遍再说；
+- **固化用方法一**：跑通之后让它把步骤整理成 Playwright 脚本，定时跑、批量跑都省心；
+- **用的 Agent 官方已经自带扩展**（Claude in Chrome、Codex for Chrome）：直接走方法三，没必要另造轮子；
+- **必须用你已登录的浏览器，还要留痕、调接口**：方法四（BrowserSkill）是现成的；
+- **想让 Agent 在后台干、你同时正常上网**：方法五（ego lite）更顺手；
+- **没有 DOM 的界面**再考虑视觉方案，**没有 API、只能靠网页的大批量任务**再看云端托管。
